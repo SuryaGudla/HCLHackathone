@@ -1,0 +1,136 @@
+# Azure DevOps Pipeline - Helm Deployment to AKS
+
+trigger: none  # Manual deployment only
+
+pr: none
+
+parameters:
+  - name: environment
+    displayName: 'Environment'
+    type: string
+    default: 'dev'
+    values:
+      - dev
+      - staging
+      - prod
+  
+  - name: imageTag
+    displayName: 'Image Tag'
+    type: string
+    default: 'latest'
+
+variables:
+  acrName: 'healthcaredevacr'
+  aksResourceGroup: 'healthcare-dev-rg'
+  aksClusterName: 'healthcare-dev-aks'
+  azureServiceConnection: 'terraform_resource'
+  helmVersion: 'v3.13.0'
+
+stages:
+  - stage: Deploy
+    displayName: 'Deploy to AKS'
+    jobs:
+      - deployment: DeployHelm
+        displayName: 'Deploy with Helm'
+        pool:
+          name: 'Hackthone'
+        environment: '${{ parameters.environment }}'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 1
+                
+                - task: HelmInstaller@1
+                  displayName: 'Install Helm'
+                  inputs:
+                    helmVersionToInstall: $(helmVersion)
+                
+                - task: AzureCLI@2
+                  displayName: 'Connect to AKS and Deploy'
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: 'ps'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      # Get AKS credentials
+                      az aks get-credentials --resource-group $(aksResourceGroup) --name $(aksClusterName) --overwrite-existing
+                      
+                      # Set variables
+                      $TAG = "${{ parameters.imageTag }}"
+                      $ACR = "$(acrName).azurecr.io"
+                      
+                      # Create namespace
+                      kubectl create namespace healthcare --dry-run=client -o yaml | kubectl apply -f -
+                      
+                      # Deploy each service with Helm (without individual ingress)
+                      $services = @("patient-service", "application-service", "order-service")
+                      foreach ($SERVICE in $services) {
+                        
+                        $retryCount = 0
+                        $maxRetries = 3
+                        $deployed = $false
+                        
+                        while (-not $deployed -and $retryCount -lt $maxRetries) {
+                          try {
+                            helm upgrade --install $SERVICE ./helm/$SERVICE `
+                              --namespace healthcare `
+                              --values ./helm/$SERVICE/values-simple.yaml `
+                              --set image.repository=$ACR/$SERVICE `
+                              --set image.tag=$TAG `
+                              --set ingress.enabled=false `
+                              --wait --timeout 5m `
+                              --atomic `
+                              --cleanup-on-fail
+                            
+                            $deployed = $true
+                            Write-Host "✓ $SERVICE deployed successfully" -ForegroundColor Green
+                          }
+                          catch {
+                            $retryCount++
+                            Write-Host "⚠ Deployment attempt $retryCount failed: $_" -ForegroundColor Yellow
+                            if ($retryCount -lt $maxRetries) {
+                              Write-Host "Waiting 10 seconds before retry..." -ForegroundColor Yellow
+                              Start-Sleep -Seconds 10
+                            }
+                            else {
+                              Write-Host "✗ Failed to deploy $SERVICE after $maxRetries attempts" -ForegroundColor Red
+                              throw
+                            }
+                          }
+                        }
+                      }
+                      
+                      # Install NGINX Ingress Controller if not exists
+                      Write-Host ""
+                      Write-Host "Checking for NGINX Ingress Controller..."
+                      $ingressController = kubectl get deployment -n ingress-nginx ingress-nginx-controller --ignore-not-found
+                      if (-not $ingressController) {
+                        Write-Host "Installing NGINX Ingress Controller..."
+                        helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx
+                        helm repo update
+                        helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx `
+                          --namespace ingress-nginx `
+                          --create-namespace `
+                          --set controller.service.type=LoadBalancer `
+                          --wait --timeout 5m
+                      }
+                      
+                      kubectl apply -f ./k8s/ingress.yaml
+                      Start-Sleep -Seconds 10
+                      $INGRESS_IP = kubectl get ingress healthcare-ingress -n healthcare -o jsonpath='{.status.loadBalancer.ingress[0].ip}'
+                  
+                    workingDirectory: '$(System.DefaultWorkingDirectory)'
+                
+                - task: AzureCLI@2
+                  displayName: 'Check Deployment Status'
+                  inputs:
+                    azureSubscription: $(azureServiceConnection)
+                    scriptType: 'ps'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      Write-Host "Pods:"
+                      kubectl get pods -n healthcare
+                      kubectl get services -n healthcare
+                      kubectl get ingress -n healthcare

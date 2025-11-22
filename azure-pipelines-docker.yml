@@ -1,0 +1,128 @@
+# Azure DevOps Pipeline - Docker Build and Push to ACR
+
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+  paths:
+    include:
+      - '*-service/**'
+      - 'containers/**'
+
+pr: none
+
+parameters:
+  - name: environment
+    displayName: 'Environment'
+    type: string
+    default: 'dev'
+    values:
+      - dev
+      - staging
+      - prod
+
+variables:
+  acrName: 'healthcaredevacr'
+  dockerBuildKit: 1
+  azureServiceConnection: 'acr'
+
+stages:
+  - stage: BuildAndPush
+    displayName: 'Build and Push Docker Images'
+    jobs:
+      # Build Patient Service
+      - job: BuildPatientService
+        displayName: 'Build Patient Service'
+        pool:
+          name: 'Hackthone'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          
+          - task: AzureCLI@2
+            displayName: 'Build and Push Patient Service'
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: 'ps'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                # Login to ACR
+                az acr login --name $(acrName)
+                
+                # Set image variables
+                $IMAGE = "$(acrName).azurecr.io/patient-service"
+                $BUILD_ID = "build-$(Build.BuildId)"
+                
+                # Build and push with build ID and latest tag
+                docker build -t "$IMAGE`:$BUILD_ID" -t "$IMAGE`:latest" -f containers/patient-service/Dockerfile .
+                
+                docker push "$IMAGE`:$BUILD_ID"
+                docker push "$IMAGE`:latest"
+                
+                Write-Host "Built and pushed: $IMAGE`:$BUILD_ID and $IMAGE`:latest"
+              workingDirectory: '$(System.DefaultWorkingDirectory)'
+      
+      # Build Application Service
+      - job: BuildApplicationService
+        displayName: 'Build Application Service'
+        pool:
+          name: 'Hackthone'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          
+          - task: AzureCLI@2
+            displayName: 'Build and Push Application Service'
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: 'ps'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                # Login to ACR
+                az acr login --name $(acrName)
+                
+                # Set image variables
+                $IMAGE = "$(acrName).azurecr.io/application-service"
+                $BUILD_ID = "build-$(Build.BuildId)"
+                
+                # Build and push with build ID and latest tag
+                docker build -t "$IMAGE`:$BUILD_ID" -t "$IMAGE`:latest" -f containers/application-service/Dockerfile .
+                
+                docker push "$IMAGE`:$BUILD_ID"
+                docker push "$IMAGE`:latest"
+                
+                Write-Host "Built and pushed: $IMAGE`:$BUILD_ID and $IMAGE`:latest"
+              workingDirectory: '$(System.DefaultWorkingDirectory)'
+      
+      # Build Order Service
+      - job: BuildOrderService
+        displayName: 'Build Order Service'
+        pool:
+          name: 'Hackthone'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          
+          - task: AzureCLI@2
+            displayName: 'Build and Push Order Service'
+            inputs:
+              azureSubscription: $(azureServiceConnection)
+              scriptType: 'ps'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                # Login to ACR
+                az acr login --name $(acrName)
+                
+                # Set image variables
+                $IMAGE = "$(acrName).azurecr.io/order-service"
+                $BUILD_ID = "build-$(Build.BuildId)"
+                
+                # Build and push with build ID and latest tag
+                docker build -t "$IMAGE`:$BUILD_ID" -t "$IMAGE`:latest" -f containers/order-service/Dockerfile .
+                
+                docker push "$IMAGE`:$BUILD_ID"
+                docker push "$IMAGE`:latest"
+                
+                Write-Host "Built and pushed: $IMAGE`:$BUILD_ID and $IMAGE`:latest"
+              workingDirectory: '$(System.DefaultWorkingDirectory)'

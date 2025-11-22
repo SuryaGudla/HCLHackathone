@@ -1,0 +1,39 @@
+# Simple Helm Values - Order Service
+replicaCount: 2
+
+image:
+  repository: <ACR_NAME>.azurecr.io/order-service
+  tag: latest
+  pullPolicy: Always
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+env:
+  - name: SPRING_PROFILES_ACTIVE
+    value: "production"
+  - name: SERVER_PORT
+    value: "8080"
+  - name: LOGGING_LEVEL_ROOT
+    value: "INFO"
+
+resources:
+  limits:
+    cpu: 600m
+    memory: 512Mi
+  requests:
+    cpu: 150m
+    memory: 256Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 15
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# Ingress - Disabled (using shared ingress in k8s/ingress.yaml)
+ingress:
+  enabled: false

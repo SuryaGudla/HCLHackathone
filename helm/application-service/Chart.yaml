@@ -1,0 +1,14 @@
+apiVersion: v2
+name: application-service
+description: Helm chart for Application Management Service
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - healthcare
+  - application
+  - appointments
+  - microservice
+maintainers:
+  - name: DevOps Team
+    email: devops@hcltech.com

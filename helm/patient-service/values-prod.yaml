@@ -1,0 +1,27 @@
+# Production environment values
+replicaCount: 3
+
+image:
+  repository: healthcareprodacr.azurecr.io/patient-service
+  tag: "1.0.0"
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 15
+
+env:
+  - name: NODE_ENV
+    value: "production"
+  - name: PORT
+    value: "3000"
+  - name: LOG_LEVEL
+    value: "info"

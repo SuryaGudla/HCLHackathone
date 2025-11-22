@@ -1,0 +1,29 @@
+# Staging environment overrides
+replicaCount: 2
+
+image:
+  repository: <ACR_NAME>.azurecr.io/patient-service
+  tag: "staging-latest"
+
+resources:
+  limits:
+    cpu: 400m
+    memory: 192Mi
+  requests:
+    cpu: 75m
+    memory: 96Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+env:
+  - name: NODE_ENV
+    value: "staging"
+  - name: PORT
+    value: "3000"
+  - name: LOG_LEVEL
+    value: "info"

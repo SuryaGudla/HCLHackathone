@@ -1,0 +1,29 @@
+# Staging environment overrides
+replicaCount: 2
+
+image:
+  repository: <ACR_NAME>.azurecr.io/order-service
+  tag: "staging-latest"
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 384Mi
+  requests:
+    cpu: 100m
+    memory: 192Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 12
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+env:
+  - name: SPRING_PROFILES_ACTIVE
+    value: "staging"
+  - name: SERVER_PORT
+    value: "8080"
+  - name: LOGGING_LEVEL_ROOT
+    value: "INFO"

@@ -1,0 +1,71 @@
+# Azure DevOps Pipeline - Terraform Infrastructure
+
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+  paths:
+    include:
+      - terraform/**
+
+pr:
+  branches:
+    include:
+      - main
+      - develop
+  paths:
+    include:
+      - terraform/**
+
+parameters:
+  - name: environment
+    displayName: 'Environment'
+    type: string
+    default: 'dev'
+    values:
+      - dev
+      - staging
+      - prod
+
+variables:
+  terraformVersion: '1.5.0'
+  workingDirectory: '$(System.DefaultWorkingDirectory)/terraform'
+  azureServiceConnection: 'terraform_resource'  # Service connection for Terraform resource creation
+
+stages:
+  # Stage 1: Deploy Infrastructure
+  - stage: Deploy
+    displayName: 'Deploy Infrastructure - ${{ parameters.environment }}'
+    jobs:
+      - job: ApplyInfrastructure
+        displayName: 'Apply Infrastructure'
+        pool:
+          name: 'Hackthone'
+        steps:
+          - checkout: self
+            fetchDepth: 1
+          
+          - task: ms-devlabs.custom-terraform-tasks.custom-terraform-installer-task.TerraformInstaller@1
+            displayName: 'Install Terraform'
+            inputs:
+              terraformVersion: $(terraformVersion)
+          
+          - task: ms-devlabs.custom-terraform-tasks.custom-terraform-release-task.TerraformTaskV4@4
+            displayName: 'Terraform Init (No Backend)'
+            inputs:
+              provider: 'azurerm'
+              command: 'init'
+              workingDirectory: $(workingDirectory)
+              commandOptions: '-backend=false'
+          
+          - task: ms-devlabs.custom-terraform-tasks.custom-terraform-release-task.TerraformTaskV4@4
+            displayName: 'Terraform Apply'
+            inputs:
+              provider: 'azurerm'
+              command: 'apply'
+              workingDirectory: $(workingDirectory)
+              environmentServiceNameAzureRM: $(azureServiceConnection)
+              commandOptions: '-var-file="environments/${{ parameters.environment }}/terraform.tfvars" -auto-approve'
+
+  

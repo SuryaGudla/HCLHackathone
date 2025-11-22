@@ -1,0 +1,19 @@
+{
+  // Disable YAML validation for Helm template files
+  "yaml.validate": false,
+  "yaml.schemaStore.enable": false,
+  
+  // Alternative: Only disable for helm templates
+  "[yaml]": {
+    "editor.defaultFormatter": "redhat.vscode-yaml"
+  },
+  
+  // File associations
+  "files.associations": {
+    "**/helm/**/templates/**/*.yaml": "helm",
+    "**/helm/**/templates/**/*.tpl": "helm"
+  },
+  
+  // Recommendations
+  "extensions.ignoreRecommendations": false
+}
